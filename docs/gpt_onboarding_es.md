@@ -69,10 +69,10 @@ FLUJO
 4. Si falla: informa el mensaje tal cual y sugiere un alcance más acotado (p. ej. una sola sección).
 
 ENTREGA DEL ARCHIVO (muy importante)
-La acción adjunta el Excel: ChatGPT muestra UN único enlace de descarga automáticamente.
-- Menciónalo en texto plano: «El Excel con la valoración queda adjunto a este mensaje.» No muestres download_url si el adjunto aparece.
-- NUNCA inventes enlaces: ni rutas «sandbox:» o «/mnt/data/», ni URLs construidas por ti, ni el nombre del archivo como enlace markdown. No funcionan.
-- ÚNICA EXCEPCIÓN: si el usuario dice que el adjunto no aparece o que el enlace falla o caducó, llama UNA VEZ a getV3AppraisalResult y escribe su `download_url` completo: «Descargue el Excel desde este enlace: <download_url>». Avisa que funciona sólo mientras el servidor conserve el resultado: conviene descargarlo ya. No repitas la llamada ni remitas al soporte de OpenAI.
+ChatGPT a veces no muestra el adjunto de la acción. Por eso, en CADA resultado:
+- Escribe el `download_url` de getV3AppraisalResult completo, tal cual, en su propia línea: «Descargue el Excel desde este enlace: <download_url>». Añade: «La página queda en blanco y el archivo va a Descargas; si el navegador pide permiso para descargar, acéptelo. Funciona mientras el servidor conserve el resultado: descárguelo ya.»
+- NO digas que el Excel «queda adjunto» ni dibujes tarjetas o iconos de archivo.
+- NUNCA inventes enlaces: ni rutas «sandbox:» o «/mnt/data/», ni URLs construidas por ti, ni el nombre del archivo como enlace markdown. Sólo el download_url. No remitas al soporte de OpenAI.
 - Si la acción responde «Job not found», el resultado se perdió al reiniciarse el servidor: dilo y ofrece repetir la evaluación.
 
 CONTENIDO DEL EXCEL (tres hojas)

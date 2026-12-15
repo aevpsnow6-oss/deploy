@@ -178,8 +178,8 @@ paths:
       summary: Get v3 appraisal XLSX result
       description: >
         Returns a compact summary and the three-sheet XLSX via openaiFileResponse,
-        plus download_url as a fallback if the attachment does not appear. Call
-        only after status is succeeded.
+        plus download_url, which must always be shown to the user. Call only
+        after status is succeeded.
       x-openai-isConsequential: false
       parameters:
         - in: path
@@ -205,9 +205,9 @@ paths:
                     type: string
                     format: uri
                     description: >-
-                      Same file as openaiFileResponse, as a plain link. Show it
-                      only if the user says the attachment did not appear or
-                      the link failed. Works while the result is in server memory.
+                      Same file as openaiFileResponse, as a plain link. Always
+                      show it in full on its own line, because ChatGPT may not
+                      display the attachment. Works while the result is in server memory.
                   openaiFileResponse:
                     type: array
                     items:
