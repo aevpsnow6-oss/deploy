@@ -22,7 +22,7 @@ import stability
 
 RUBRIC_FILENAME = "Evaluación de sostenibilidad del proyecto_rubric_9feb26.xlsx"
 SHEET_NAME = "rubric"
-MODEL = "gpt-5-mini"
+MODEL = "gpt-6.1-terra"  # gpt-5-mini retired 2026-12-11; OpenAI-named successor
 MAX_WORKERS = 8
 MAX_COMPLETION_TOKENS = 6500
 MAX_DOCUMENT_CHARS = 420_000
@@ -297,7 +297,7 @@ def evaluate_indicator(
                     {"role": "user", "content": build_user_prompt(row, document_text)},
                 ],
                 max_completion_tokens=MAX_COMPLETION_TOKENS,
-                reasoning_effort="minimal",
+                reasoning_effort="low",  # gpt-6.x rejects "minimal"
                 timeout=120,
                 response_format={
                     "type": "json_schema",

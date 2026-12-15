@@ -21,7 +21,7 @@ import pandas as pd
 RUBRICA_V3_PATH = "./Rubrica_Tab1_Detallada_Full_v3.xlsx"
 SHEET_NAME = "Rúbrica Tab 1"
 HEADER_ROW_INDEX = 1
-MODEL = "gpt-5-mini"
+MODEL = "gpt-6.1-terra"  # gpt-5-mini retired 2026-12-11; OpenAI-named successor
 MAX_WORKERS = 48
 MAX_COMPLETION_TOKENS = 4000
 STABILITY_REPEATS = 10
@@ -668,7 +668,7 @@ def evaluate_criterion(
     """Run a single criterion through the v3 prompt and return a result dict."""
     crit_id = str(row.get("ID", ""))
     subj = str(row.get("Subjetividad residual (v3)", "Media")).strip()
-    effort = "medium" if subj == "Alta" else "minimal"
+    effort = "medium" if subj == "Alta" else "low"  # gpt-6.x rejects "minimal"
 
     base = {
         "ID": crit_id,
