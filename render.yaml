@@ -13,3 +13,6 @@ services:
         sync: false
       - key: ILO_GPT_ACTION_API_KEY
         sync: false
+      # Password for the web page at /. Without it the page stays closed.
+      - key: WEB_PASSWORD
+        sync: false

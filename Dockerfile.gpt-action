@@ -14,6 +14,7 @@ COPY tab1_v3_core.py .
 COPY sustainability_core.py .
 COPY tab2_core.py .
 COPY gpt_action_api.py .
+COPY web_index.html .
 COPY Rubrica_Tab1_Detallada_Full_v3.xlsx .
 COPY Rubricas_6ago2025.xlsx .
 COPY ["Evaluación de sostenibilidad del proyecto_rubric_9feb26.xlsx", "."]

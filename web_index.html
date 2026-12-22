@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Evaluación de documentos de proyecto</title>
+<style>
+:root{--ink:#1f2a2a;--main:#0f4c4a;--soft:#eaf3f1;--muted:#566363;--warn:#b3402a}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{font:1rem/1.55 system-ui,sans-serif;color:var(--ink);background:#fff;max-width:42rem;margin:0 auto;padding:2.5rem 1.25rem 4rem}
+h1{font-size:1.9rem;line-height:1.2;color:var(--main);margin:0 0 .5rem;text-wrap:balance}
+p{margin:.5rem 0}.muted{color:var(--muted);font-size:.92rem}
+fieldset{border:0;padding:0;margin:1.75rem 0 0}
+legend,.label{font-weight:650;padding:0;margin-bottom:.5rem;display:block}
+.option{display:flex;gap:.7rem;align-items:flex-start;padding:.7rem .85rem;border-radius:.5rem;cursor:pointer}
+.option:has(input:checked){background:var(--soft)}
+.option input{margin-top:.35rem;accent-color:var(--main)}
+.option small{display:block;color:var(--muted);font-size:.9rem}
+select,input[type=file]{font:inherit;width:100%;padding:.6rem;border:1px solid #9fb3b0;border-radius:.4rem;background:#fff;color:inherit}
+button,.download{font:inherit;font-weight:650;display:inline-block;margin-top:1.75rem;padding:.75rem 1.4rem;border:0;border-radius:.4rem;background:var(--main);color:#fff;text-decoration:none;cursor:pointer}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid #b8641a;outline-offset:2px}
+#status{margin-top:2rem;padding:1.1rem 1.25rem;border-radius:.5rem;background:var(--soft)}
+progress{width:100%;height:.8rem;accent-color:var(--main)}
+.warn{color:var(--warn);font-weight:650}
+.download{margin-top:.75rem}
+</style>
+</head>
+<body>
+<h1>Evalúe un documento de proyecto</h1>
+<p>Suba un archivo .docx, elija la evaluación y descargue el resultado en Excel.</p>
+
+<form id="form">
+  <fieldset>
+    <legend>Evaluación</legend>
+    <label class="option"><input type="radio" name="kind" value="quality" checked><span>Valoración de calidad del PRODOC<small>76 criterios en 5 secciones</small></span></label>
+    <label class="option"><input type="radio" name="kind" value="attributes"><span>Atributos específicos<small>Participación, género y transición justa, de 1 a 5</small></span></label>
+    <label class="option"><input type="radio" name="kind" value="sustainability"><span>Sostenibilidad<small>Diseño, implementación y pre-cierre, de 0 a 3</small></span></label>
+  </fieldset>
+
+  <fieldset data-kind="quality">
+    <label class="label" for="section">Alcance</label>
+    <select id="section">
+      <option value="">Rúbrica completa</option>
+      <option value="1">Sección 1. Pertinencia</option>
+      <option value="2">Sección 2. Validez del diseño</option>
+      <option value="3">Sección 3. Marco de resultados</option>
+      <option value="4">Sección 4. Implementación</option>
+      <option value="5">Sección 5. Presentación</option>
+    </select>
+    <label class="label" for="language" style="margin-top:1rem">Idioma del Excel</label>
+    <select id="language"><option value="es">Español</option><option value="en">English</option></select>
+  </fieldset>
+
+  <fieldset data-kind="attributes" hidden>
+    <legend>Rúbricas</legend>
+    <label class="option"><input type="checkbox" name="rubric" value="participatory" checked><span>Metodologías participativas</span></label>
+    <label class="option"><input type="checkbox" name="rubric" value="gender" checked><span>Enfoque de género</span></label>
+    <label class="option"><input type="checkbox" name="rubric" value="just_transition" checked><span>Transición justa</span></label>
+  </fieldset>
+
+  <fieldset data-kind="sustainability" hidden>
+    <label class="label" for="dimension">Alcance</label>
+    <select id="dimension">
+      <option value="">Todas las dimensiones</option>
+      <option>Diseño</option><option>Implementación</option><option>Pre-Cierre</option>
+    </select>
+  </fieldset>
+
+  <fieldset>
+    <label class="label" for="file">Documento (.docx, hasta 20 MB)</label>
+    <input type="file" id="file" accept=".docx" required>
+  </fieldset>
+
+  <button id="submit">Evaluar documento</button>
+</form>
+
+<section id="status" aria-live="polite" hidden>
+  <p id="message"></p>
+  <progress id="bar" max="100" hidden></progress>
+  <p id="warning" class="warn" hidden></p>
+  <a id="download" class="download" hidden>Descargar Excel</a>
+</section>
+
+<p class="muted" style="margin-top:2.5rem">Los resultados son asistidos por IA y requieren validación experta; no son una determinación oficial de la OIT. El texto del documento se envía a la API de OpenAI para evaluarlo. El resultado se guarda sólo de forma temporal: descárguelo en cuanto esté listo. <a href="/privacy">Privacidad</a></p>
+
+<script>
+const $ = id => document.getElementById(id);
+// location.origin, not a relative path: fetch() rejects URLs that inherit user:password@.
+const url = path => new URL(path, location.origin);
+const kind = () => document.querySelector("input[name=kind]:checked").value;
+
+function showOptions() {
+  document.querySelectorAll("[data-kind]").forEach(el => { el.hidden = el.dataset.kind !== kind(); });
+}
+document.querySelectorAll("input[name=kind]").forEach(el => el.addEventListener("change", showOptions));
+showOptions();
+
+function show(message, { percent = null, warning = "", download = "" } = {}) {
+  $("status").hidden = false;
+  $("message").textContent = message;
+  $("bar").hidden = percent === null;
+  if (percent !== null) $("bar").value = percent;
+  $("warning").hidden = !warning;
+  $("warning").textContent = warning;
+  $("download").hidden = !download;
+  if (download) $("download").href = download;
+}
+
+function finish() {
+  localStorage.removeItem("job");
+  $("submit").disabled = false;
+}
+
+async function poll(job) {
+  let response;
+  try {
+    response = await fetch(url(`/web/jobs/${job}`), { cache: "no-store" });
+  } catch {
+    show("Se perdió la conexión. Reintentando…");
+    return setTimeout(() => poll(job), 5000);
+  }
+  if (response.status === 404) {
+    finish();
+    return show("El servidor se reinició y el resultado se perdió. Vuelva a enviar el documento.");
+  }
+  if (!response.ok) {
+    show("El servidor no responde. Reintentando…");
+    return setTimeout(() => poll(job), 5000);
+  }
+  const s = await response.json();
+  if (s.status === "failed") { finish(); return show(s.progress_line); }
+  if (s.status === "succeeded") {
+    finish();
+    return show(`Evaluación completada: ${s.document_name}`, {
+      download: url(`/web/jobs/${job}/file`).href,
+      warning: s.repeat_errors ? `${s.repeat_errors} de ${s.total} consultas fallaron. No use este resultado: repita la evaluación o avise a quien administra la página.` : "",
+    });
+  }
+  show(s.progress_line, { percent: s.percent_complete ?? 0 });
+  setTimeout(() => poll(job), 3000);
+}
+
+$("form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const file = $("file").files[0];
+  const params = new URLSearchParams({ kind: kind(), language: $("language").value });
+  let scope = [];
+  if (kind() === "quality") scope = [$("section").value];
+  if (kind() === "sustainability") scope = [$("dimension").value];
+  if (kind() === "attributes") {
+    scope = [...document.querySelectorAll("input[name=rubric]:checked")].map(el => el.value);
+    if (!scope.length) return show("Elija al menos una rúbrica.");
+  }
+  scope.filter(Boolean).forEach(value => params.append("scope", value));
+
+  $("submit").disabled = true;
+  show("Enviando el documento…");
+  try {
+    const response = await fetch(url(`/web/jobs?${params}`), {
+      method: "POST",
+      headers: { "Content-Type": "application/octet-stream", "X-Filename": encodeURIComponent(file.name) },
+      body: file,
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      $("submit").disabled = false;
+      return show(typeof body.detail === "string" ? body.detail : "No se pudo iniciar la evaluación. Inténtelo de nuevo.");
+    }
+    localStorage.setItem("job", body.job_id);
+    poll(body.job_id);
+  } catch {
+    $("submit").disabled = false;
+    show("No se pudo enviar el documento. Revise la conexión e inténtelo de nuevo.");
+  }
+});
+
+// Reloading the page must not lose an evaluation that is already being paid for.
+const pending = localStorage.getItem("job");
+if (pending) { $("submit").disabled = true; show("Recuperando la evaluación en curso…"); poll(pending); }
+</script>
+</body>
+</html>

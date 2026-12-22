@@ -16,11 +16,15 @@ import secrets
 import threading
 import time
 import uuid
+import urllib.parse
 import urllib.request
-from typing import Any
+from pathlib import Path
+from typing import Any, Literal
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, Response
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from openai import OpenAI
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -608,8 +612,8 @@ describes how data submitted to the service is handled.</p>
 
 <h2>What we process</h2>
 <p>When you submit a document, ChatGPT sends the service a short-lived download
-link to the uploaded DOCX file. The service downloads the file, extracts its
-text, and evaluates it against the relevant server-side rubric. We do not
+link to the uploaded DOCX file. When you use the web page, your browser sends the
+DOCX file directly. The service extracts its text, and evaluates it against the relevant server-side rubric. We do not
 request or process any information beyond the document you choose to submit.</p>
 
 <h2>Third-party processing</h2>
@@ -859,3 +863,105 @@ def get_attributes_diagnosis_result(job_id: str) -> dict[str, Any]:
             }
         ],
     }
+
+
+# --- Página web: los mismos tres motores, sin ChatGPT ---------------------
+
+WEB_PAGE = Path(__file__).with_name("web_index.html")
+WEB_MAX_BYTES = 20 * 1024 * 1024
+WEB_MAX_RUNNING = 2
+_web_start_lock = asyncio.Lock()
+_basic_auth = HTTPBasic(realm="Evaluacion de proyectos")
+
+
+def require_web_password(credentials: HTTPBasicCredentials = Depends(_basic_auth)) -> None:
+    """Browser password prompt. Any username works; without WEB_PASSWORD nobody gets in."""
+    expected = os.getenv("WEB_PASSWORD")
+    if not expected:
+        raise HTTPException(status_code=503, detail="WEB_PASSWORD is not configured.")
+    if not secrets.compare_digest(credentials.password.encode(), expected.encode()):
+        raise HTTPException(
+            status_code=401,
+            detail="Contraseña incorrecta.",
+            headers={"WWW-Authenticate": 'Basic realm="Evaluacion de proyectos"'},
+        )
+
+
+@app.get("/", response_class=HTMLResponse, include_in_schema=False,
+         dependencies=[Depends(require_web_password)])
+def web_page() -> HTMLResponse:
+    return HTMLResponse(WEB_PAGE.read_text(encoding="utf-8"), headers={
+        "Content-Security-Policy": (
+            "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+            "frame-ancestors 'none'; base-uri 'none'"
+        ),
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+        "Cache-Control": "no-cache",
+    })
+
+
+@app.post("/web/jobs", include_in_schema=False, dependencies=[Depends(require_web_password)])
+async def start_web_job(
+    request: Request,
+    kind: Literal["quality", "attributes", "sustainability"],
+    x_filename: str = Header(),  # cabecera propia: otro sitio no puede enviarla sin CORS
+    scope: list[str] | None = Query(None),
+    language: Literal["es", "en"] = "es",
+) -> dict[str, str]:
+    content = bytearray()
+    async for chunk in request.stream():
+        content += chunk
+        if len(content) > WEB_MAX_BYTES:
+            raise HTTPException(413, "El archivo supera el máximo de 20 MB.")
+    filename = os.path.basename(urllib.parse.unquote(x_filename))
+    if not filename.lower().endswith(".docx") or not content.startswith(b"PK"):
+        raise HTTPException(400, "El archivo debe ser un documento Word .docx.")
+
+    # Un enlace data: entra por el mismo camino que el enlace de descarga de ChatGPT.
+    link = "data:application/octet-stream;base64," + base64.b64encode(content).decode("ascii")
+    refs = [OpenAIFileRef(name=filename, download_link=link)]
+    # Contar e iniciar bajo el mismo candado: si no, varias subidas simultáneas pasan el límite.
+    async with _web_start_lock:
+        with JOBS_LOCK:
+            running = sum(j.get("status") in ("queued", "running") for j in JOBS.values())
+        if running >= WEB_MAX_RUNNING:
+            raise HTTPException(429, "Hay otras evaluaciones en curso. Inténtelo de nuevo en unos minutos.")
+        try:
+            if kind == "quality":
+                job = await run_in_threadpool(start_v3_appraisal_job, EvaluationJobRequest(
+                    openaiFileIdRefs=refs, language=language,
+                    sections=[int(s) for s in scope] if scope else None,
+                ))
+            elif kind == "attributes":
+                job = start_attributes_diagnosis_job(
+                    AttributesJobRequest(openaiFileIdRefs=refs, rubrics=scope))
+            else:
+                job = start_sustainability_diagnosis_job(
+                    SustainabilityJobRequest(openaiFileIdRefs=refs, dimensions=scope))
+        except ValueError as exc:
+            raise HTTPException(400, "El alcance elegido no es válido.") from exc
+    return {"job_id": job.job_id}
+
+
+@app.get("/web/jobs/{job_id}", include_in_schema=False, dependencies=[Depends(require_web_password)])
+def get_web_job(job_id: str) -> dict[str, Any]:
+    job = _get_job(job_id)
+    errors = (job.get("summary") or {}).get("repeat_error_count", 0)
+    return {**_job_status_payload(job_id, job), "repeat_errors": errors}
+
+
+@app.get("/web/jobs/{job_id}/file", include_in_schema=False, dependencies=[Depends(require_web_password)])
+def download_web_result(job_id: str) -> Response:
+    job = _get_job(job_id)
+    if job.get("status") != "succeeded":
+        raise HTTPException(409, "El resultado todavía no está listo.")
+    content = job.get("result_xlsx_bytes") or base64.b64decode(job["result_xlsx_b64"])
+    return Response(
+        content=content,
+        media_type=XLSX_MIME,
+        headers={
+            "Content-Disposition": f'attachment; filename="{job["result_filename"]}"',
+            "Cache-Control": "no-store",
+        },
+    )
