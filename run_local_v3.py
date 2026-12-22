@@ -59,9 +59,10 @@ args = parser.parse_args()
 v3_core.MODEL = args.model  # read at call time inside evaluate_criterion
 with open(args.docx, "rb") as f:
     document_text = v3_core.extract_docx_text_from_bytes(f.read())
-for i, path in enumerate(args.annex, 1):
+# No own numbering: files are often already named "Anexo 3…", and a second number confuses the evidence.
+for path in args.annex:
     document_text += (
-        f"\n\n===== ANEXO {i}: {os.path.basename(path)} "
+        f"\n\n===== DOCUMENTO DE APOYO: {os.path.basename(path)} "
         "(documento de apoyo presentado junto al PRODOC) =====\n" + annex_text(path)
     )
 criteria = v3_core.filter_rubric(v3_core.load_rubrica_v3(), None, None, args.criteria)
